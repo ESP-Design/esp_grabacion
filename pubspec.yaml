@@ -68,6 +68,7 @@ flutter:
     - assets/ESP8266.png
     - assets/Pico.png
     - assets/Default.png
+    - assets/esp.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

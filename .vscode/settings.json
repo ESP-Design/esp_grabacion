@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/Users/rizzo/OneDrive/Documentos/Martin/Apps/esp_grabacion/windows"
+    "cmake.sourceDirectory": "C:/Users/rizzo/OneDrive/Documentos/Martin/Apps/esp_grabacion/windows",
+    "cmake.ignoreCMakeListsMissing": true
 }

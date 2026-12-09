@@ -2,9 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_libserialport/flutter_libserialport.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: 'oh oh, not showing you this', //TODO Env variables
+    publishableKey: 'nor this',
+  );
+  runApp(MyApp());
 }
 
 class MyApp extends StatelessWidget {
@@ -13,28 +19,15 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'ESP Design Grabación',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
         colorScheme: .fromSeed(seedColor: Color.fromARGB(255, 31, 78, 121), brightness: Brightness.dark),
         brightness: Brightness.dark,
         useMaterial3: true,
       ),
-      home: const MyHomePage(title: '(Logo ESP) Grabacion de equipos? Nombre?'),
+      home: const MyHomePage(
+        title: 'ESP grabacion'
+      ),
     );
   }
 }
@@ -90,7 +83,7 @@ class _MyHomePageState extends State<MyHomePage> {
       List<SerialPort> usb = [];
       for(int i = 0; i<ports.length;i++){
         var testing = SerialPort(ports[i]);
-        if(testing.transport == 1){
+        if(testing.transport == 0){ //!changed 1 to 0
           usb.add(testing);
         }
       }
@@ -126,6 +119,7 @@ class _MyHomePageState extends State<MyHomePage> {
         child: Text('No hay micros conectados :('),
       ),
       _ => ListView.builder(
+        scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.all(12),
         itemCount: _ports.length,
         itemBuilder: (context, index) {
@@ -171,7 +165,11 @@ class _MyHomePageState extends State<MyHomePage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
+        title: Row(
+          spacing: 10,
+          children:[
+            Image.asset('assets/esp.png', height: 40, width: 200),
+            Text('Grabación de equipos')]),
       ),
       body: body,
     );
@@ -198,6 +196,12 @@ class _GrabacionState extends State<Grabacion>{
   final List<bool> _marvaBoot = [true, false];
   final List<bool> _marvaMod = [true, false];
   final List<bool> _espPg = [true, false];
+
+  Future<void> database() async{
+    final newid = await Supabase.instance.client.from('Seguimiento').select('id').order('id', ascending: false).limit(1);
+    final int id = newid[0]['id'];
+    print(id);
+  }
 
   
   @override 
@@ -381,7 +385,7 @@ class _GrabacionState extends State<Grabacion>{
                     ),
 
                     OutlinedButton(
-                      onPressed: (){}, 
+                      onPressed: database, //TODO Grabar 
                       child: Text('Grabar'),
                     )
 
