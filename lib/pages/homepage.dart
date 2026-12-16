@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_libserialport/flutter_libserialport.dart';
-
+import 'package:esp_grabacion/auth/auth_service.dart';
 import '../pages/grabacion.dart';
 
 
@@ -16,6 +16,7 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
+  final authService = AuthService();
   static const Duration _autoRefreshInterval = Duration(seconds: 3);
 
   List<SerialPort> _ports = [];
@@ -35,6 +36,10 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   @override
+
+  void logout() async{
+    await authService.signOut();
+  }
   void dispose() {
     _autoRefreshTimer?.cancel();
     super.dispose();
@@ -57,7 +62,7 @@ class _MyHomePageState extends State<MyHomePage> {
       List<SerialPort> usb = [];
       for(int i = 0; i<ports.length;i++){
         var testing = SerialPort(ports[i]);
-        if(testing.transport == 0){ //!changed 1 to 0 //TODO change back to 1
+        if(testing.transport == 1){ // Change this to 0 if there are no available com ports to use for testing
           usb.add(testing);
         }
       }
@@ -92,48 +97,51 @@ class _MyHomePageState extends State<MyHomePage> {
       (_, _, true) => const Center(
         child: Text('No hay micros conectados :('),
       ),
-      _ => ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.all(12),
-        itemCount: _ports.length,
-        itemBuilder: (context, index) {
-          final portName = _devices.contains(_ports[index].productName) ? (_ports[index].productName ?? 'Unknown') : "Unknown";
-          final logo = _devices.contains(portName) ? portName : "Default";
-          return Center(
-            child: Card( 
-              color: Color.fromARGB(255, 31, 78, 121),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadiusGeometry.circular(10)),
-              child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context, 
-                    MaterialPageRoute(
-                      builder: (context) => const Grabacion(title: "Grabacion"),
-                    )
-                  );
-                },
-                child: SizedBox(
-                  width: 200,
-                  height: 300,
-                    child:
-                    Column(
-                      children: [
-                        Image.asset('assets/$logo.png', height: 200, width: 150),
-                        Text(portName, 
-                        style: TextStyle(
-                            fontSize: 16, 
-                            fontWeight: FontWeight.bold
+      _ => Center(
+        child:ListView.builder(
+          shrinkWrap: true,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(12),
+          itemCount: _ports.length,
+          itemBuilder: (context, index) {
+            final portName = _devices.contains(_ports[index].productName) ? (_ports[index].productName ?? 'Unknown') : "Unknown";
+            final logo = _devices.contains(portName) ? portName : "Default";
+            return Center(
+              child: Card( 
+                color: Color.fromARGB(255, 31, 78, 121),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadiusGeometry.circular(10)),
+                child: InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context, 
+                      MaterialPageRoute(
+                        builder: (context) => Grabacion(port: _ports[index].name ?? 'null'),
+                      )
+                    );
+                  },
+                  child: SizedBox(
+                    width: 200,
+                    height: 300,
+                      child:
+                      Column(
+                        children: [
+                          Image.asset('assets/$logo.png', height: 200, width: 150),
+                          Text(portName, 
+                          style: TextStyle(
+                              fontSize: 16, 
+                              fontWeight: FontWeight.bold
+                            ),
                           ),
-                        ),
-                        Text(_ports[index].name ?? 'null'),
-                      ],
+                          Text(_ports[index].name ?? 'null'),
+                        ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        ),
+      )
     };
 
     return Scaffold(
@@ -144,6 +152,25 @@ class _MyHomePageState extends State<MyHomePage> {
           children:[
             Image.asset('assets/esp.png', height: 40, width: 200),
             Text('Grabación de equipos')]),
+      ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero, // Removes default top status bar padding
+          children: [
+            const DrawerHeader(
+              decoration: BoxDecoration(color: Color.fromARGB(255, 31, 78, 121)),
+              child: Text(
+                'Menu Header', //TODO Change this
+                style: TextStyle(color: Colors.white, fontSize: 24),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.exit_to_app),
+              title: const Text('Cerrar Sesión'),
+              onTap: logout,
+            ),
+          ],
+        ),
       ),
       body: body,
     );

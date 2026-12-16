@@ -1,0 +1,8 @@
+*
+!boot_app0.bin
+!bootloader.bin
+!grabar.py
+!ids.csv
+!nvs_partition_gen.py
+!partitions.bin
+!.gitignore
