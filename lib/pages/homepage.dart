@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_libserialport/flutter_libserialport.dart';
 import 'package:esp_grabacion/auth/auth_service.dart';
 import '../pages/grabacion.dart';
+import '../pages/agregar.dart';
 
 
 class MyHomePage extends StatefulWidget {
@@ -65,7 +66,7 @@ class _MyHomePageState extends State<MyHomePage> {
       List<SerialPort> usb = [];
       for(int i = 0; i<ports.length;i++){
         var testing = SerialPort(ports[i]);
-        if(testing.transport == 1){ // Change this to 0 if there are no available com ports to use for testing
+        if(testing.transport == 0){ // Change this to 0 if there are no available com ports to use for testing
           usb.add(testing);
         }
       }
@@ -160,13 +161,45 @@ class _MyHomePageState extends State<MyHomePage> {
         child: ListView(
           padding: EdgeInsets.zero, // Removes default top status bar padding
           children: [
-            const DrawerHeader(
+            DrawerHeader(
             decoration: BoxDecoration(color: Color.fromARGB(255, 31, 78, 121)),
-              child: Text(
-                'Menu Header', //TODO Change this
-                style: TextStyle(color: Colors.white, fontSize: 24),
-              ),
+              child: SizedBox(
+                width: 100,
+                height: 50,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color.fromARGB(255, 243, 244, 245),
+                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                  ),
+                  child: Image.asset('assets/esp1.png')
+                ),
+              )
             ),
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text("Registrar dispositivo"),
+              onTap: () {
+                Navigator.push(
+                  context, 
+                  MaterialPageRoute(
+                    builder: (context) => Agregar(),
+                  )
+                );
+              }, //TODO agregar dispositivo
+            ),
+
+            ListTile(
+              leading: const Icon(Icons.search),
+              title: const Text("Buscar dispositivo"),
+              onTap: null, //TODO buscar id
+            ),
+
+            ListTile(
+              leading: const Icon(Icons.line_axis_rounded),
+              title: const Text("Estadísiticas de grabción"),
+              onTap: null, //TODO stats
+            ),
+
             ListTile(
               leading: const Icon(Icons.exit_to_app),
               title: const Text('Cerrar Sesión'),
