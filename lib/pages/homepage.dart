@@ -5,6 +5,7 @@ import 'package:flutter_libserialport/flutter_libserialport.dart';
 import 'package:esp_grabacion/auth/auth_service.dart';
 import '../pages/grabacion.dart';
 import '../pages/agregar.dart';
+import '../pages/buscar.dart';
 
 
 class MyHomePage extends StatefulWidget {
@@ -66,7 +67,7 @@ class _MyHomePageState extends State<MyHomePage> {
       List<SerialPort> usb = [];
       for(int i = 0; i<ports.length;i++){
         var testing = SerialPort(ports[i]);
-        if(testing.transport == 0){ // Change this to 0 if there are no available com ports to use for testing
+        if(testing.transport == 1){ // Change this to 0 if there are no available com ports to use for testing
           usb.add(testing);
         }
       }
@@ -185,19 +186,20 @@ class _MyHomePageState extends State<MyHomePage> {
                     builder: (context) => Agregar(),
                   )
                 );
-              }, //TODO agregar dispositivo
+              },
             ),
 
             ListTile(
               leading: const Icon(Icons.search),
               title: const Text("Buscar dispositivo"),
-              onTap: null, //TODO buscar id
-            ),
-
-            ListTile(
-              leading: const Icon(Icons.line_axis_rounded),
-              title: const Text("Estadísiticas de grabción"),
-              onTap: null, //TODO stats
+              onTap: () {
+                Navigator.push(
+                  context, 
+                  MaterialPageRoute(
+                    builder: (context) => Buscar(),
+                  )
+                );
+              },
             ),
 
             ListTile(

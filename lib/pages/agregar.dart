@@ -109,6 +109,20 @@ class _AgregarState extends State<Agregar> {
     }
   }
 
+  @override
+
+  void dispose() {
+    // Always cancel the timer and dispose of the controller to prevent memory leaks
+    print("Disposing agregar");
+    _idDebounce?.cancel();
+    _modDebounce?.cancel();
+    _versionDebounce?.cancel();
+    _idController.dispose();
+    _modController.dispose();
+    _versionController.dispose();
+    super.dispose();
+  }
+
 
   @override
   Widget build(BuildContext context) {
