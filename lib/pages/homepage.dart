@@ -35,11 +35,14 @@ class _MyHomePageState extends State<MyHomePage> {
         Timer.periodic(_autoRefreshInterval, (_) => _refreshPorts());
   }
 
-  @override
+  
 
   void logout() async{
     await authService.signOut();
   }
+  
+  @override
+
   void dispose() {
     _autoRefreshTimer?.cancel();
     super.dispose();
@@ -158,7 +161,7 @@ class _MyHomePageState extends State<MyHomePage> {
           padding: EdgeInsets.zero, // Removes default top status bar padding
           children: [
             const DrawerHeader(
-              decoration: BoxDecoration(color: Color.fromARGB(255, 31, 78, 121)),
+            decoration: BoxDecoration(color: Color.fromARGB(255, 31, 78, 121)),
               child: Text(
                 'Menu Header', //TODO Change this
                 style: TextStyle(color: Colors.white, fontSize: 24),

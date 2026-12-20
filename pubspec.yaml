@@ -70,6 +70,7 @@ flutter:
     - assets/Pico.png
     - assets/Default.png
     - assets/esp.png
+    - assets/esp1.png
     - .env
 
   # An image asset can refer to one or more resolution-specific "variants", see
