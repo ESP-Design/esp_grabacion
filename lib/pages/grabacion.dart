@@ -16,6 +16,11 @@ class Grabacion extends StatefulWidget{
 
 class _GrabacionState extends State<Grabacion>{
   late String _port;
+
+  bool _isLoading = false;
+  bool _done = false;
+  int _flashedId = 0;
+  
   
   @override
 
@@ -28,6 +33,7 @@ class _GrabacionState extends State<Grabacion>{
 
   final TextEditingController _idStr = TextEditingController();
   final TextEditingController _cantStr = TextEditingController();
+  final TextEditingController _prodController = TextEditingController();
 
   static const List<String> products = [
   '0401',
@@ -82,7 +88,7 @@ class _GrabacionState extends State<Grabacion>{
   };
 
   static const double textSize = 16;
-  String? selectedProd = '';
+  String? _selectedProd = '';
   final List<bool> _isSelected = [true, false];
   final List<bool> _marvaBoot = [true, false];
   final List<bool> _marvaMod = [true, false];
@@ -91,27 +97,67 @@ class _GrabacionState extends State<Grabacion>{
   final errStr = StringBuffer();
 
   Future<void> database(bool auto, String id, String? mod, String port, String? cant) async{
-    String final_mod = mod ?? ' '; 
+    final newId;
+    setState(() => _isLoading = true);
+    String finalMod = mod ?? ' '; 
     if(auto){
-      final newid = await Supabase.instance.client.from('Seguimiento').select('id').order('id', ascending: false).limit(1);
-      final int final_id = newid[0]['id'] + 1;
-      print(final_id);
+      newId = await Supabase.instance.client.from('Seguimiento').select('id').order('id', ascending: false).limit(1);
+      final int finalId = newId[0]['id'] + 1;
 
       final process = await Process.start(
         'python',
-        ['-u', './lib/script/grabar.py', final_mod, final_id.toString(), port, cant ?? '1'], // -u = unbuffered output (important, see below)
+        ['-u', './lib/script/grabar.py', finalMod, finalId.toString(), port, cant ?? '1'], // -u = unbuffered output (important, see below)
       );
 
-      process.stdout //TODO progress indicator, center widget?
+      process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) async {
         print('PY: $line');
-        if (line.contains('continue?')) {       // match your script's prompt
-          final answer = 'await askUserSomehow()';//TODO Popup  // e.g. showDialog in Flutter
-          process.stdin.writeln(answer);
+        if (line.contains('continue?') && mounted) {
+          int nextId = _flashedId == 0 ? newId[0]['id'] + 1 : _flashedId + 1;       // match your script's prompt
+          showDialog(
+            context: context,
+            barrierDismissible: true, // Tap outside to close
+            builder: (BuildContext context) {
+              return AlertDialog(
+                title: Text('Grabar $finalMod id $nextId?'),
+                content: Text("Si el micro es esp8266, mantenga presionado el botón de configuración"),
+                actions: [
+                  ElevatedButton(
+                    onPressed: () {
+                      process.stdin.writeln('');
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Ok'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      process.stdin.writeln('exit');
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Cancelar'),
+                  ),
+                ],
+              );
+            },
+          );
+        }
+        if(_done){
+          _flashedId = int.tryParse(line) ?? -1;
+          //TODO update db
+          _done = false;
+          _flashedId = 0;
+          setState(() {
+            _idStr.clear();
+            _cantStr.clear();
+            _prodController.clear();
+            _selectedProd = null;
+            
+          });
         }
         if(line.contains('True') && mounted){
+          _done = true;
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text("Equipo grabado"),
             duration: Duration(seconds: 2),
@@ -129,16 +175,11 @@ class _GrabacionState extends State<Grabacion>{
                 title: const Text('Error'),
                 content: Text(code),
                 actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
                   ElevatedButton(
                     onPressed: () {
-                      // Perform action here
                       Navigator.of(context).pop();
                     },
-                    child: const Text('Confirm'),
+                    child: const Text('Ok'),
                   ),
                 ],
               );
@@ -148,188 +189,200 @@ class _GrabacionState extends State<Grabacion>{
           errStr.clear();
         }
         if(error){
-          errStr.write(line+"\n");
+          errStr.write('$line\n');
         }
         if(line.contains('False') && mounted){
           error = true;
         }
         });
 
-      process.stderr.transform(utf8.decoder).listen((e) => print('ERR: $e'));
-
       final code = await process.exitCode;
-      print(id);
+      if(!code.isNaN){
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   
   @override 
 
-  Widget build(BuildContext context){ //TODO align texts? Popup
+  Widget build(BuildContext context){
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: Row(
+          spacing: 10,
+          children:[
+            Image.asset('assets/esp.png', height: 40, width: 200),
+            Text('Grabación de equipos')]),
       ),
       body: Center(
-        child: Row( //Row1 device settings, program, etc. Row2 output, id, progress bar, serial monitor, etc
-          children: [
-            Card(
+        child: SizedBox(
+          height: 600,
+          width: 450,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
               color: Color.fromARGB(255, 31, 78, 121),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadiusGeometry.circular(10)),
-              child: Padding(
-                padding: const EdgeInsets.all(25),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 25,
-                  children: [
-                    Row(
-                      spacing: 50,
-                      children: [
-                        Text(
-                          "Modelo:",
-                          style: TextStyle(
-                            fontSize: textSize,
-                            fontWeight: FontWeight.bold
+              borderRadius: BorderRadiusGeometry.circular(10)
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(25),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 25,
+                children: [
+                  Row(
+                    spacing: 50,
+                    children: [
+                      Text(
+                        "Modelo:",
+                        style: TextStyle(
+                          fontSize: textSize,
+                          fontWeight: FontWeight.bold
+                        ),
+                      ),
+                      DropdownMenu(
+                        controller: _prodController,
+                        menuHeight: 500, //TODO make this adaptive to screen size?
+                        dropdownMenuEntries: [
+                          for (var prod in products)
+                            DropdownMenuEntry(value: prod, label: prod)
+                        ],
+                        onSelected: (String? value){
+                          setState(() => _selectedProd = value);
+                        },
+                      ),
+                    ],
+                  ),
+          
+                  if(_selectedProd != '' && _selectedProd != 'Marva') Row(
+                    spacing: 50,
+          
+                    children: [
+                      Text(
+                        'ID',
+                        style: TextStyle(
+                          fontSize: textSize,
+                          fontWeight: FontWeight.bold
+                        ),
+                      ),
+          
+                      ToggleButtons(
+                        isSelected: _isSelected,
+                        borderRadius: BorderRadius.circular(10),
+                        onPressed: (int index){
+                          setState(() {
+                            for (int i = 0; i < _isSelected.length; i++) {
+                              _isSelected[i] = i == index;
+                            }
+                          });
+                        },
+                        constraints: const BoxConstraints(
+                          minHeight: 40.0,
+                          minWidth: 80.0,
+                        ),
+                        children: <Widget>[
+                          Text('Automática'),
+                          Text('Manual'),
+                        ], 
+                      ),
+          
+                      SizedBox(
+                        width: 100,
+                        child: TextField(
+                          controller: _idStr,
+                          enabled: _isSelected[1],
+                          decoration: InputDecoration(
+                            border: OutlineInputBorder(),
+                            labelText: 'ID'
                           ),
+                        ), 
+                      ),
+                    ],
+                  ),
+          
+                  if(_selectedProd == 'Marva') Row(
+                    spacing: 25,
+                    children: [
+                      ToggleButtons(
+                        isSelected: _marvaBoot,
+                        borderRadius: BorderRadius.circular(10),
+                        onPressed: (int index){
+                          setState(() {
+                            for (int i = 0; i < _marvaBoot.length; i++) {
+                              _marvaBoot[i] = i == index;
+                            }
+                          });
+                        },
+                        constraints: const BoxConstraints(
+                          minHeight: 40.0,
+                          minWidth: 80.0,
                         ),
-                        DropdownMenu(
-                          menuHeight: 500, //TODO make this adaptive to screen size?
-                          dropdownMenuEntries: [
-                            for (var prod in products)
-                              DropdownMenuEntry(value: prod, label: prod)
-                          ],
-                          onSelected: (String? value){
-                            setState(() => selectedProd = value);
-                          },
+                        children: <Widget>[
+                          Text('Bootloader'),
+                          Text('Programa'),
+                        ], 
+                      ),
+          
+                      if (_marvaBoot[1]) ToggleButtons(
+                        isSelected: _marvaMod,
+                        borderRadius: BorderRadius.circular(10),
+                        onPressed: (int index){
+                          setState(() {
+                            for (int i = 0; i < _marvaMod.length; i++) {
+                              _marvaMod[i] = i == index;
+                            }
+                          });
+                        },
+                        constraints: const BoxConstraints(
+                          minHeight: 40.0,
+                          minWidth: 80.0,
                         ),
-                      ],
-                    ),
-
-                    if(selectedProd != '' && selectedProd != 'Marva') Row(
-                      spacing: 50,
-
-                      children: [
-                        Text(
-                          'ID',
-                          style: TextStyle(
-                            fontSize: textSize,
-                            fontWeight: FontWeight.bold
+                        children: <Widget>[
+                          Text('Bomba'),
+                          Text('Guillotina'),
+                        ], 
+                      ),
+                    ],
+                  ), 
+          
+                  Row(
+                    spacing: 25,
+                    children: [
+                      Text(
+                        'Cantidad a grabar',
+                        style: TextStyle(
+                          fontSize: textSize,
+                          fontWeight: FontWeight.bold
+                        ),
+                      ),
+          
+                      SizedBox(
+                        width: 50,
+                        child: TextField(
+                          controller: _cantStr,
+                          enabled: _isSelected[0],
+                          decoration: InputDecoration(
+                            border: OutlineInputBorder(),
                           ),
-                        ),
-
-                        ToggleButtons(
-                          isSelected: _isSelected,
-                          borderRadius: BorderRadius.circular(10),
-                          onPressed: (int index){
-                            setState(() {
-                              for (int i = 0; i < _isSelected.length; i++) {
-                                _isSelected[i] = i == index;
-                              }
-                            });
-                          },
-                          constraints: const BoxConstraints(
-                            minHeight: 40.0,
-                            minWidth: 80.0,
-                          ),
-                          children: <Widget>[
-                            Text('Automática'),
-                            Text('Manual'),
-                          ], 
-                        ),
-
-                        SizedBox(
-                          width: 100,
-                          child: TextField(
-                            controller: _idStr,
-                            enabled: _isSelected[1],
-                            decoration: InputDecoration(
-                              border: OutlineInputBorder(),
-                              labelText: 'ID'
-                            ),
-                          ), 
-                        ),
-                      ],
-                    ),
-
-                    if(selectedProd == 'Marva') Row(
-                      spacing: 25,
-                      children: [
-                        ToggleButtons(
-                          isSelected: _marvaBoot,
-                          borderRadius: BorderRadius.circular(10),
-                          onPressed: (int index){
-                            setState(() {
-                              for (int i = 0; i < _marvaBoot.length; i++) {
-                                _marvaBoot[i] = i == index;
-                              }
-                            });
-                          },
-                          constraints: const BoxConstraints(
-                            minHeight: 40.0,
-                            minWidth: 80.0,
-                          ),
-                          children: <Widget>[
-                            Text('Bootloader'),
-                            Text('Programa'),
-                          ], 
-                        ),
-
-                        if (_marvaBoot[1]) ToggleButtons(
-                          isSelected: _marvaMod,
-                          borderRadius: BorderRadius.circular(10),
-                          onPressed: (int index){
-                            setState(() {
-                              for (int i = 0; i < _marvaMod.length; i++) {
-                                _marvaMod[i] = i == index;
-                              }
-                            });
-                          },
-                          constraints: const BoxConstraints(
-                            minHeight: 40.0,
-                            minWidth: 80.0,
-                          ),
-                          children: <Widget>[
-                            Text('Bomba'),
-                            Text('Guillotina'),
-                          ], 
-                        ),
-                      ],
-                    ), 
-
-                    Row(
-                      spacing: 25,
-                      children: [
-                        Text(
-                          'Cantidad a grabar',
-                          style: TextStyle(
-                            fontSize: textSize,
-                            fontWeight: FontWeight.bold
-                          ),
-                        ),
-
-                        SizedBox(
-                          width: 50,
-                          child: TextField(
-                            controller: _cantStr,
-                            enabled: _isSelected[0],
-                            decoration: InputDecoration(
-                              border: OutlineInputBorder(),
-                            ),
-                          ), 
-                        ),
-                      ],
-                    ),
-
-                    OutlinedButton(
-                      onPressed: (){database(_isSelected[0], _idStr.text, modelos[selectedProd], _port, _cantStr.text);}, //TODO Grabar Id manual
-                      child: Text('Grabar'),
-                    )
-
-                  ],
-                ),
-              )
+                        ), 
+                      ),
+                    ],
+                  ),
+          
+                  OutlinedButton(
+                    onPressed: (){database(_isSelected[0], _idStr.text, modelos[_selectedProd], _port, _cantStr.text);}, //TODO Grabar Id manual
+                    child: _isLoading ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ) : Text('Grabar'),
+                  )
+          
+                ],
+              ),
             )
-          ],
+          ),
         )
       )
     );

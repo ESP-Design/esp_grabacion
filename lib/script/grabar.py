@@ -93,6 +93,9 @@ def g_esp32(cant, mod, port, id):
     for i in range(cant):
         new_id = "00" + str(int(orig_id)+i)
         confirm = input("continue?\n")
+        if confirm == 'exit':
+            print("exiting")
+            return
         df = pd.read_csv(f'{script_dir}/ids.csv', dtype = str)
         df.at[1, 'value'] = new_id
 
@@ -111,6 +114,9 @@ def g_esp32(cant, mod, port, id):
         if proc2.stderr:
             print(proc2.stderr)
             print("???")
+
+        if proc1.returncode == 0 and proc2.returncode == 0:
+            print(int(new_id))
 
 if args.modelo in esp32:
     g_esp32(args.cant, args.modelo, args.port, args.id)
