@@ -87,6 +87,9 @@ class _GrabacionState extends State<Grabacion>{
   final List<bool> _marvaBoot = [true, false];
   final List<bool> _marvaMod = [true, false];
 
+  bool error = false;
+  final errStr = StringBuffer();
+
   Future<void> database(bool auto, String id, String? mod, String port, String? cant) async{
     String final_mod = mod ?? ' '; 
     if(auto){
@@ -99,7 +102,7 @@ class _GrabacionState extends State<Grabacion>{
         ['-u', './lib/script/grabar.py', final_mod, final_id.toString(), port, cant ?? '1'], // -u = unbuffered output (important, see below)
       );
 
-      process.stdout //TODO progress indicator
+      process.stdout //TODO progress indicator, center widget?
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) async {
@@ -107,6 +110,48 @@ class _GrabacionState extends State<Grabacion>{
         if (line.contains('continue?')) {       // match your script's prompt
           final answer = 'await askUserSomehow()';//TODO Popup  // e.g. showDialog in Flutter
           process.stdin.writeln(answer);
+        }
+        if(line.contains('True') && mounted){
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text("Equipo grabado"),
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Color.fromARGB(255, 76, 175, 79)
+          ));
+        }
+        if(error && line.contains('???') && mounted){
+          String code = errStr.toString();
+          showDialog(
+            context: context,
+            barrierDismissible: true, // Tap outside to close
+            builder: (BuildContext context) {
+              return AlertDialog(
+                title: const Text('Error'),
+                content: Text(code),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      // Perform action here
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Confirm'),
+                  ),
+                ],
+              );
+            },
+          );
+          error = false;
+          errStr.clear();
+        }
+        if(error){
+          errStr.write(line+"\n");
+        }
+        if(line.contains('False') && mounted){
+          error = true;
         }
         });
 
@@ -276,7 +321,7 @@ class _GrabacionState extends State<Grabacion>{
                     ),
 
                     OutlinedButton(
-                      onPressed: (){database(_isSelected[0], _idStr.text, modelos[selectedProd], _port, _cantStr.text);}, //TODO Grabar 
+                      onPressed: (){database(_isSelected[0], _idStr.text, modelos[selectedProd], _port, _cantStr.text);}, //TODO Grabar Id manual
                       child: Text('Grabar'),
                     )
 

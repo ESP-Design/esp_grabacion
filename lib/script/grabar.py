@@ -6,6 +6,7 @@ import time
 import serial
 from pathlib import Path
 
+
 # Looks in the exact same folder as your .py script
 script_dir = Path(__file__).parent
 
@@ -99,9 +100,17 @@ def g_esp32(cant, mod, port, id):
         df.to_csv(f"{script_dir}/new_ids.csv", index=False)
 
 
-        subprocess.run(["powershell", f"python {script_dir}/nvs_partition_gen.py --input {script_dir}/new_ids.csv --output {script_dir}/nvs.bin --size 0x5000"])
+        proc1 = subprocess.run(["powershell", f"$null = python {script_dir}/nvs_partition_gen.py --input {script_dir}/new_ids.csv --output {script_dir}/nvs.bin --size 0x5000"])
 
-        subprocess.run(["powershell", f"python -m esptool --chip esp32 --port {port} --baud 921600 write-flash 0x1000 {script_dir}/bootloader.bin 0x8000 {script_dir}/partitions.bin 0x9000 {script_dir}/nvs.bin 0xe000 {script_dir}/boot_app0.bin 0x10000 {script_dir}/{mod}/firmware.bin"])
+        proc2 = subprocess.run(["powershell", f"$null = python -m esptool --chip esp32 --port {port} --baud 921600 write-flash 0x1000 {script_dir}/bootloader.bin 0x8000 {script_dir}/partitions.bin 0x9000 {script_dir}/nvs.bin 0xe000 {script_dir}/boot_app0.bin 0x10000 {script_dir}/{mod}/firmware.bin"], stdout=subprocess.DEVNULL,      # Discards standard output completely
+            stderr=subprocess.PIPE,         # Captures errors so you can store them
+            text=True,                      # Returns stderr as a string instead of bytes
+            creationflags=subprocess.CREATE_NO_WINDOW )
+
+        print(proc1.returncode == 0 and proc2.returncode == 0)
+        if proc2.stderr:
+            print(proc2.stderr)
+            print("???")
 
 if args.modelo in esp32:
     g_esp32(args.cant, args.modelo, args.port, args.id)
