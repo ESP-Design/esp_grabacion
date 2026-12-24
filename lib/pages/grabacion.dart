@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:intl/intl.dart';
 
 class Grabacion extends StatefulWidget{
   const Grabacion({super.key, required this.port});
@@ -96,6 +97,26 @@ class _GrabacionState extends State<Grabacion>{
   bool error = false;
   final errStr = StringBuffer();
 
+  Future <void> registerDevice(String id, String mod, String fec, String ver) async{
+    await Supabase.instance.client.from('Seguimiento').insert(
+      {
+        'id' : int.tryParse(id)!, 
+        'Modelo' : mod,
+        'Fecha de grabado' : fec,
+        'Versión': ver
+      }
+    );
+
+    if(mounted){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text("Equipo registrado"),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Color.fromARGB(255, 76, 175, 79)
+      ));
+    }
+  }
+
   Future<void> database(bool auto, String id, String? mod, String port, String? cant) async{
     final newId;
     setState(() => _isLoading = true);
@@ -145,9 +166,8 @@ class _GrabacionState extends State<Grabacion>{
         }
         if(_done){
           _flashedId = int.tryParse(line) ?? -1;
-          //TODO update db
+          (_flashedId != -1) ? registerDevice(_flashedId.toString(), finalMod, DateFormat('yyyy-MM-dd').format(DateTime.now()), null) : null; //! version number
           _done = false;
-          _flashedId = 0;
           setState(() {
             _idStr.clear();
             _cantStr.clear();
@@ -198,6 +218,7 @@ class _GrabacionState extends State<Grabacion>{
 
       final code = await process.exitCode;
       if(!code.isNaN){
+        _flashedId = 0;
         setState(() => _isLoading = false);
       }
     }

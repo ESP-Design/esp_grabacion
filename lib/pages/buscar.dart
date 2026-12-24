@@ -252,7 +252,7 @@ class _BuscarState extends State<Buscar> {
                             const SizedBox(height: 4),
                             // Value 3
                             Text(
-                              item['Versión'],
+                              item['Versión'] ?? 'Sin versión guardada',
                               style: TextStyle(color: Colors.grey[600], fontSize: 12),
                             ),
                           ],

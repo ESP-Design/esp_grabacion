@@ -24,19 +24,6 @@ args = parser.parse_args()
 #ESP8266
 BAUD = 115200
 
-
-def flash(port, mod):
-
-    cmd = [
-        sys.executable, "-m", "esptool",
-        "--chip", "esp8266",
-        "--port", port,
-        "write-flash", "0x00000", f"{script_dir}/{mod}/firmware.bin",
-    ]
-    result = subprocess.run(cmd)
-    return result.returncode == 0
-
-
 def send_id(port, new_id, wait_response=3.0):
     ser = serial.Serial()
     ser.port = port
@@ -53,7 +40,7 @@ def send_id(port, new_id, wait_response=3.0):
         cmd = f"!0401{new_id}?"
         ser.write(cmd.encode("ascii"))
         ser.flush()
-        print(f"Enviado: {cmd}")
+        #print(f"Enviado: {cmd}")
 
         # Leer hasta que el ESP deje de transmitir o se acabe el tiempo
         data = b""
@@ -68,7 +55,7 @@ def send_id(port, new_id, wait_response=3.0):
                 break
 
         response = data.decode("utf-8", errors="replace").strip()
-        print(f"Respuesta: {response!r}" if response else "Sin respuesta del ESP")
+        #print(f"Respuesta: {response!r}" if response else "Sin respuesta del ESP")
         return response
     finally:
         ser.close()
@@ -77,13 +64,31 @@ def send_id(port, new_id, wait_response=3.0):
 def g_esp8266(cant, mod, port, id):
     orig_id = id
     for i in range(cant):
+        cont = input("continue?\n")
+        if cont == 'exit':
+                    print("exiting")
+                    sys.exit(0)
         new_id = "00" + str(int(orig_id)+i)
+        result = subprocess.run(["powershell", f"$null = python -m esptool --chip esp8266 --port {port} write-flash 0x00000 {script_dir}/{mod}/firmware.bin"],
+                stdout=subprocess.DEVNULL,      # Discards standard output completely
+                stderr=subprocess.PIPE,         # Captures errors so you can store them
+                text=True,                      # Returns stderr as a string instead of bytes
+                creationflags=subprocess.CREATE_NO_WINDOW)
 
-        if not flash(port, mod):
-            print("Error al grabar el firmware, no se envía el ID")
-        else:
-            time.sleep(3)  # tiempo para que el ESP arranque en modo configuración
-            send_id(port, new_id)
+        idRes = ''
+
+        if result.returncode == 0:
+            time.sleep(4)  # tiempo para que el ESP arranque en modo configuración
+            idRes = send_id(port, new_id)
+
+        print(result.returncode == 0 and not idRes == '')
+
+        if result.stderr:
+            print(result.stderr)
+            print("???")
+
+        if result.returncode == 0 and idRes:
+            print(int(new_id))
 
         cont = input("continue?\n")
 
@@ -95,7 +100,7 @@ def g_esp32(cant, mod, port, id):
         confirm = input("continue?\n")
         if confirm == 'exit':
             print("exiting")
-            return
+            sys.exit(0)
         df = pd.read_csv(f'{script_dir}/ids.csv', dtype = str)
         df.at[1, 'value'] = new_id
 
@@ -108,9 +113,10 @@ def g_esp32(cant, mod, port, id):
         proc2 = subprocess.run(["powershell", f"$null = python -m esptool --chip esp32 --port {port} --baud 921600 write-flash 0x1000 {script_dir}/bootloader.bin 0x8000 {script_dir}/partitions.bin 0x9000 {script_dir}/nvs.bin 0xe000 {script_dir}/boot_app0.bin 0x10000 {script_dir}/{mod}/firmware.bin"], stdout=subprocess.DEVNULL,      # Discards standard output completely
             stderr=subprocess.PIPE,         # Captures errors so you can store them
             text=True,                      # Returns stderr as a string instead of bytes
-            creationflags=subprocess.CREATE_NO_WINDOW )
+            creationflags=subprocess.CREATE_NO_WINDOW)
 
         print(proc1.returncode == 0 and proc2.returncode == 0)
+
         if proc2.stderr:
             print(proc2.stderr)
             print("???")
