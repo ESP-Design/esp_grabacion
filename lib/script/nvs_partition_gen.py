@@ -32,7 +32,6 @@ import csv
 import zlib
 import codecs
 import datetime
-import distutils.dir_util
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     from cryptography.hazmat.backends import default_backend
@@ -662,7 +661,7 @@ def check_input_args(input_filename=None, output_filename=None, input_part_size=
         sys.exit("Error. Cannot provide --outdir argument as --keyfile is absolute path.")
 
     if not os.path.isdir(output_dir):
-        distutils.dir_util.mkpath(output_dir)
+        os.makedirs(output_dir)
 
     if is_encrypt_data.lower() == 'true':
         is_encrypt_data = True
@@ -793,7 +792,7 @@ def nvs_part_gen(input_filename=None, output_filename=None, input_part_size=None
             output_dir = os.path.join(output_dir, '')
             encr_keys_dir = output_dir + "keys"
             if not os.path.isdir(encr_keys_dir):
-                distutils.dir_util.mkpath(encr_keys_dir)
+                os.makedirs(encr_keys_dir)
 
             # Add backslash to `keys` dir if it is not present
             encr_keys_dir = os.path.join(encr_keys_dir, '')

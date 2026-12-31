@@ -1,92 +1,51 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:intl/intl.dart';
+import '../devices/device_records.dart';
+import '../firmware/firmware_store.dart';
+import '../flashing/flash_batch.dart';
+import '../flashing/script_flasher.dart';
+import '../modelos.dart';
+import 'dialogs.dart';
 
 class Grabacion extends StatefulWidget{
-  const Grabacion({super.key, required this.port});
+  const Grabacion({
+    super.key,
+    required this.port,
+    this.records = const SupabaseDeviceRecords(),
+    this.store,
+    this.flash,
+  });
 
   final String port;
+  final DeviceRecords records;
+
+  final FirmwareStore? store;
+  final FlashDevice? flash;
 
   @override
   State<Grabacion> createState() => _GrabacionState();
   
 }
 
-class _GrabacionState extends State<Grabacion>{
+class _GrabacionState extends State<Grabacion> implements FlashOperator{
   late String _port;
 
   bool _isLoading = false;
-  bool _done = false;
-  int _flashedId = 0;
+  bool _anyRegistered = false;
+  String _flashingName = '';
+  String _flashingModel = '';
   
   
   @override
 
   void initState() {
     super.initState();
-    // Use 'widget.' to initialize local state from the passed argument
     _port = widget.port;
-    print(_port);
   }
 
   final TextEditingController _idStr = TextEditingController();
   final TextEditingController _cantStr = TextEditingController();
   final TextEditingController _prodController = TextEditingController();
-
-  static const List<String> products = [
-  '0401',
-  '0902',
-  '1720',
-  '1720K',
-  '1720P',
-  '1721',
-  '1723',
-  '2140',
-  '2141',
-  '2311',
-  '2311PA',
-  '2408',
-  '2412',
-  '2412F',
-  '2412P',
-  'Combistato',
-  'Contador',
-  'Monofasico',
-  'PT100',
-  'Termohigrostato',
-  'Termostato 2560',
-  'Termostato 4133',
-  'Trifásico',
-  ];
-
-  final Map<String, String> modelos = {
-    '0401':'CXDA-0401',
-    '0902':'DXT-0902',
-    '1720':'DXT-1720',
-    '1720K':'DXT-1720K',
-    '1720P':'DXT-1720',
-    '1721':'DXT-1721',
-    '1723':'DXT-1723',
-    '2140':'DXT-2140',
-    '2141':'DXT-2141',
-    '2311':'DXT-2311',
-    '2311PA':'DXT-2311PA',
-    '2408':'DXT-2408',
-    '2412':'DXT-2412',
-    '2412F':'DXT-2412F',
-    '2412P':'DXT-2412P',
-    'Combistato':'CXM-2560',
-    'Contador':'Contador',
-    'Monofasico':'Monofasico',
-    'PT100':'DXT-1101',
-    'Termohigrostato':'THW-0404',
-    'Termostato 2560':'TXRW-2560',
-    'Termostato 4133':'TXRW-4133',
-    'Trifásico':'Trifasico',
-  };
 
   static const double textSize = 16;
   String? _selectedProd = '';
@@ -94,132 +53,129 @@ class _GrabacionState extends State<Grabacion>{
   final List<bool> _marvaBoot = [true, false];
   final List<bool> _marvaMod = [true, false];
 
-  bool error = false;
-  final errStr = StringBuffer();
+  String? get _model => modelos[_selectedProd];
+  bool get _auto => _isSelected[0];
+  int? get _manualId => parsePositive(_idStr.text);
+  int? get _count => _cantStr.text.trim().isEmpty ? null : parsePositive(_cantStr.text);
+  bool get _canFlash => !_isLoading && _model != null && (_auto ? _count : _manualId) != null;
 
-  Future <void> registerDevice(String id, String mod, String fec, String ver) async{
-    await Supabase.instance.client.from('Seguimiento').insert(
-      {
-        'id' : int.tryParse(id)!, 
-        'Modelo' : mod,
-        'Fecha de grabado' : fec,
-        'Versión': ver
-      }
-    );
+  Timer? _cantDebounce;
+  bool _nCantInit = false;
 
-    if(mounted){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text("Equipo registrado"),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Color.fromARGB(255, 76, 175, 79)
-      ));
-    }
+
+  void _onCantChanged(String query) {
+    // Cancel the previous timer if the user is still typing
+    if (_cantDebounce?.isActive ?? false) _cantDebounce!.cancel();
+
+    // Start a new timer (e.g., 500 milliseconds)
+    _cantDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      // Your code here runs after the user stops typing
+      setState(() {
+      _nCantInit = query.isNotEmpty;
+      });
+    });
   }
 
-  Future<void> database(bool auto, String id, String? mod, String port, String? cant) async{
-    final newId;
+  @override
+  void dispose() {
+    _idStr.dispose();
+    _cantStr.dispose();
+    _prodController.dispose();
+    _cantDebounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Future<bool> confirmFlash(int id, {required bool warnOthers}) async{
+    if(!mounted) return false;
+    return showChoice(
+      context,
+      title: 'Grabar $_flashingName id $id?',
+      message: 'Si el micro es esp8266, mantenga presionado el botón de configuración'
+        '${warnOthers ? '\n\n⚠ Asegúrese de que nadie más esté grabando equipos al mismo tiempo: dos equipos podrían quedar con el mismo ID.' : ''}',
+      accept: 'Ok',
+      cancel: 'Cancelar',
+    );
+  }
+
+  @override
+  Future<bool> confirmReflash(DeviceRecord existing) async{
+    if(!mounted) return false;
+    return confirmExistingId(context, existing, newModel: _flashingModel, accept: 'Regrabar');
+  }
+
+  @override
+  Future<void> flashFailed(int id, String error) => _showMessage('Error al grabar el id $id', error);
+
+  @override
+  Future<void> idTaken(int id) => _showMessage('ID $id ya registrado',
+    'Otro equipo se registró con este ID mientras se grababa este. El registro existente no se modificó. Vuelva a grabar este equipo con otro ID.');
+
+  @override
+  Future<bool> registrationFailed(DeviceRecord record, Object error, {required bool reflash}) async{
+    if(!mounted) return false;
+    return showChoice(
+      context,
+      title: reflash ? 'Equipo regrabado sin actualizar el registro' : 'Equipo grabado sin registrar',
+      message: 'ID: ${record.id}\nModelo: ${record.model}\nVersión: ${record.versionText}\nFecha: ${record.dateText}\n\n$error'
+        '${reflash ? '\n\nSi sale, anote estos datos para corregir el registro a mano.' : ''}',
+      accept: 'Reintentar',
+      // Un equipo nuevo sin registrar dejaría su ID libre para otro: solo se puede reintentar.
+      cancel: reflash ? 'Salir' : null,
+    );
+  }
+
+  @override
+  void registered(DeviceRecord record){
+    _anyRegistered = true;
+    if(mounted) showSuccess(context, 'Equipo grabado y registrado: ID ${record.id}');
+  }
+
+  Future<void> _showMessage(String title, String message) async{
+    if(mounted) await showChoice(context, title: title, message: message, accept: 'Ok');
+  }
+
+  Future<void> _startFlashing() async{
+    final model = _model!;
+    final auto = _auto;
+    final count = _count;
+    final id = _manualId;
+    _flashingName = _selectedProd!;
+    _flashingModel = model;
+    _anyRegistered = false;
+
     setState(() => _isLoading = true);
-    String finalMod = mod ?? ' '; 
-    if(auto){
-      newId = await Supabase.instance.client.from('Seguimiento').select('id').order('id', ascending: false).limit(1);
-      final int finalId = newId[0]['id'] + 1;
-
-      final process = await Process.start(
-        'python',
-        ['-u', './lib/script/grabar.py', finalMod, finalId.toString(), port, cant ?? '1'], // -u = unbuffered output (important, see below)
+    try {
+      final store = widget.store ?? FirmwareStore.local();
+      final version = store.installedVersion(model);
+      if(version == null){
+        return await _showMessage('Error', 'No hay firmware descargado para este modelo');
+      }
+      final batch = FlashBatch(
+        records: widget.records,
+        flash: widget.flash ?? ({required model, required id, required port}) =>
+          flashWithScript(dataDir: store.dir, model: model, id: id, port: port),
+        operator: this,
+        model: model,
+        version: version,
+        port: _port,
       );
-
-      process.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((line) async {
-        print('PY: $line');
-        if (line.contains('continue?') && mounted) {
-          int nextId = _flashedId == 0 ? newId[0]['id'] + 1 : _flashedId + 1;       // match your script's prompt
-          showDialog(
-            context: context,
-            barrierDismissible: true, // Tap outside to close
-            builder: (BuildContext context) {
-              return AlertDialog(
-                title: Text('Grabar $finalMod id $nextId?'),
-                content: Text("Si el micro es esp8266, mantenga presionado el botón de configuración"),
-                actions: [
-                  ElevatedButton(
-                    onPressed: () {
-                      process.stdin.writeln('');
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Ok'),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {
-                      process.stdin.writeln('exit');
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Cancelar'),
-                  ),
-                ],
-              );
-            },
-          );
-        }
-        if(_done){
-          _flashedId = int.tryParse(line) ?? -1;
-          (_flashedId != -1) ? registerDevice(_flashedId.toString(), finalMod, DateFormat('yyyy-MM-dd').format(DateTime.now()), null) : null; //! version number
-          _done = false;
-          setState(() {
+      auto ? await batch.runAutomatic(count!) : await batch.runManual(id!);
+    } catch (e) {
+      await _showMessage('Error', e.toString());
+    } finally {
+      if(mounted){
+        setState(() {
+          _isLoading = false;
+          if(_anyRegistered){
             _idStr.clear();
             _cantStr.clear();
+            _nCantInit = false;
             _prodController.clear();
             _selectedProd = null;
-            
-          });
-        }
-        if(line.contains('True') && mounted){
-          _done = true;
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text("Equipo grabado"),
-            duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Color.fromARGB(255, 76, 175, 79)
-          ));
-        }
-        if(error && line.contains('???') && mounted){
-          String code = errStr.toString();
-          showDialog(
-            context: context,
-            barrierDismissible: true, // Tap outside to close
-            builder: (BuildContext context) {
-              return AlertDialog(
-                title: const Text('Error'),
-                content: Text(code),
-                actions: [
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Ok'),
-                  ),
-                ],
-              );
-            },
-          );
-          error = false;
-          errStr.clear();
-        }
-        if(error){
-          errStr.write('$line\n');
-        }
-        if(line.contains('False') && mounted){
-          error = true;
-        }
+          }
         });
-
-      final code = await process.exitCode;
-      if(!code.isNaN){
-        _flashedId = 0;
-        setState(() => _isLoading = false);
       }
     }
   }
@@ -228,7 +184,9 @@ class _GrabacionState extends State<Grabacion>{
   @override 
 
   Widget build(BuildContext context){
-    return Scaffold(
+    return PopScope(
+      canPop: !_isLoading,
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Row(
@@ -264,9 +222,9 @@ class _GrabacionState extends State<Grabacion>{
                       ),
                       DropdownMenu(
                         controller: _prodController,
-                        menuHeight: 500, //TODO make this adaptive to screen size?
+                        menuHeight: 500,
                         dropdownMenuEntries: [
-                          for (var prod in products)
+                          for (var prod in modelos.keys)
                             DropdownMenuEntry(value: prod, label: prod)
                         ],
                         onSelected: (String? value){
@@ -313,9 +271,11 @@ class _GrabacionState extends State<Grabacion>{
                         child: TextField(
                           controller: _idStr,
                           enabled: _isSelected[1],
+                          onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
                             border: OutlineInputBorder(),
-                            labelText: 'ID'
+                            labelText: 'ID',
+                            errorText: !_auto && _idStr.text.isNotEmpty && _manualId == null ? 'Id inválida' : null
                           ),
                         ), 
                       ),
@@ -379,12 +339,14 @@ class _GrabacionState extends State<Grabacion>{
                       ),
           
                       SizedBox(
-                        width: 50,
+                        width: 200,
                         child: TextField(
                           controller: _cantStr,
                           enabled: _isSelected[0],
+                          onChanged: _onCantChanged,
                           decoration: InputDecoration(
                             border: OutlineInputBorder(),
+                            errorText: _auto && _count == null && _nCantInit ? 'Ingrese una cantidad > a 0' : null
                           ),
                         ), 
                       ),
@@ -392,7 +354,7 @@ class _GrabacionState extends State<Grabacion>{
                   ),
           
                   OutlinedButton(
-                    onPressed: (){database(_isSelected[0], _idStr.text, modelos[_selectedProd], _port, _cantStr.text);}, //TODO Grabar Id manual
+                    onPressed: _canFlash ? _startFlashing : null,
                     child: _isLoading ? const SizedBox(
                       width: 20,
                       height: 20,
@@ -406,6 +368,6 @@ class _GrabacionState extends State<Grabacion>{
           ),
         )
       )
-    );
+    ));
   }
 }

@@ -1,0 +1,27 @@
+/// Opción del menú -> modelo. El modelo es también el nombre del repositorio en
+/// GitHub, el argumento que recibe grabar.py y la carpeta de su firmware.
+const Map<String, String> modelos = {
+  '0401': 'CXDA-0401',
+  '0902': 'DXT-0902HT',
+  '1720': 'DXT-1720',
+  '1720K': 'DXT-1720K',
+  '1720P': 'DXT-1720',
+  '1721': 'DXT-1721H',
+  '1723': 'DXT-1723H',
+  '2140': 'DXT-2140',
+  '2141': 'DXT-2141H',
+  '2311': 'DXT-2311',
+  '2311PA': 'DXT-2311PA',
+  '2408': 'Term-2408',
+  '2412': 'DXT-2412',
+  '2412F': 'DXT-2412F',
+  '2412P': 'DXT-2412P',
+  'Combistato': 'CXM-2560',
+  'Contador': 'Contador',
+  'Monofasico': 'Monofasico',
+  'PT100': 'DXT-1101',
+  'Termohigrostato': 'THW-0404',
+  'Termostato 2560': 'TXRW-2560',
+  'Termostato 4133': 'TXRW-4133',
+  'Trifásico': 'Trifasico',
+};

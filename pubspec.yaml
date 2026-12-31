@@ -38,6 +38,9 @@ dependencies:
   supabase_flutter: ^2.18.3
   flutter_dotenv: ^6.0.2
   intl: ^0.20.3
+  http: ^1.7.0
+  crypto: ^3.0.8
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:

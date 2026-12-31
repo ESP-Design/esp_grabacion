@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../devices/device_records.dart';
+import '../flashing/flash_batch.dart' show parsePositive;
+import 'dialogs.dart';
 
 class Agregar extends StatefulWidget {
-  const Agregar({super.key});
+  const Agregar({super.key, this.records = const SupabaseDeviceRecords()});
+
+  final DeviceRecords records;
 
   @override
   State<Agregar> createState() => _AgregarState();
@@ -26,6 +30,8 @@ class _AgregarState extends State<Agregar> {
   bool _versionValid = true;
 
   bool _nIdStartup = false;
+  bool _saving = false;
+  bool _loadingId = false;
 
   void _onIdChanged(String query) {
     // Cancel the previous timer if the user is still typing
@@ -36,10 +42,29 @@ class _AgregarState extends State<Agregar> {
       if (!mounted) return;
       // Your code here runs after the user stops typing
       setState(() {
-      _idValid = (num.tryParse(query) != null);
+      _idValid = (parsePositive(query) != null);
       _nIdStartup = query.isNotEmpty;
       });
     });
+  }
+
+  /// Carga el próximo ID libre, el mismo que usaría la grabación automática.
+  Future<void> _loadNewId() async{
+    setState(() => _loadingId = true);
+    try {
+      final id = await widget.records.nextId();
+      if(!mounted) return;
+      _idDebounce?.cancel(); // una validación pendiente sería del texto anterior
+      setState(() {
+        _idController.text = id.toString();
+        _idValid = true;
+        _nIdStartup = true;
+      });
+    } catch (e) {
+      if(mounted) await showChoice(context, title: 'No se pudo obtener un ID nuevo', message: e.toString(), accept: 'Ok');
+    } finally {
+      if(mounted) setState(() => _loadingId = false);
+    }
   }
 
   void _onModChanged(String query) {
@@ -70,26 +95,44 @@ class _AgregarState extends State<Agregar> {
     });
   }
 
-  Future <void> registerDevice() async{
-    await Supabase.instance.client.from('Seguimiento').insert(
-      {
-        'id' : int.tryParse(_idController.text)!, 
-        'Modelo' : _modController.text,
-        'Fecha de grabado' : _selectedDate,
-        'Versión': _versionController.text
-      }
-    );
+  /// Falso si el operador decidió no modificar un equipo que ya estaba registrado.
+  Future<bool> _save(DeviceRecord record) async{
+    final existing = await widget.records.find(record.id);
+    if(existing == null){
+      await widget.records.add(record);
+      return true;
+    }
+    if(!mounted || !await confirmExistingId(context, existing, newModel: record.model, accept: 'Actualizar')) return false;
+    await widget.records.update(record);
+    return true;
+  }
 
-    if(mounted){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text("Equipo registrado"),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Color.fromARGB(255, 76, 175, 79)
+  Future <void> registerDevice() async{
+    // Los campos se validan con demora: el texto pudo cambiar después de habilitar el botón
+    final id = parsePositive(_idController.text);
+    if(id == null){
+      setState(() => _idValid = false);
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final saved = await _save(DeviceRecord(
+        id: id,
+        model: _modController.text,
+        version: _versionController.text,
+        date: DateTime.parse(_selectedDate),
       ));
-      _idController.clear();
-      _modController.clear();
-      _versionController.clear();
+      if(saved && mounted){
+        showSuccess(context, "Equipo registrado");
+        _idController.clear();
+        _modController.clear();
+        _versionController.clear();
+      }
+    } catch (e) {
+      if(mounted) await showChoice(context, title: 'No se pudo registrar el equipo', message: e.toString(), accept: 'Ok');
+    } finally {
+      if(mounted) setState(() => _saving = false);
     }
   }
 
@@ -155,7 +198,12 @@ class _AgregarState extends State<Agregar> {
                     labelText: "ID",
                     alignLabelWithHint: false,
                     filled: true,
-                    errorText: _idValid ? null : 'Ingrese solo números'
+                    errorText: _idValid ? null : 'Ingrese solo números',
+                    suffixIcon: TextButton.icon(
+                      onPressed: (_loadingId || _saving) ? null : _loadNewId,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nuevo ID'),
+                    ),
                   ),
                 ),
                         
@@ -181,7 +229,7 @@ class _AgregarState extends State<Agregar> {
                     labelText: "Versión",
                     alignLabelWithHint: false,
                     filled: true,
-                    errorText: _modValid ? null : 'Ingrese una versión'
+                    errorText: _versionValid ? null : 'Ingrese una versión'
                   ),
                 ),
                         
@@ -239,7 +287,7 @@ class _AgregarState extends State<Agregar> {
                 SizedBox(height: 12),
                         
                 ElevatedButton(
-                  onPressed: (_modValid && _nIdStartup && _idValid && _versionValid) ? registerDevice : null, 
+                  onPressed: (!_saving && _modValid && _nIdStartup && _idValid && _versionValid) ? registerDevice : null, 
                   child: const Text("Registrar dispositivo")
                 ),
             

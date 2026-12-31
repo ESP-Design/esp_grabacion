@@ -33,6 +33,14 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local build scripts
+/tool/
+
+# Agent files
+docs
+CLAUDE.md
+GLOSSARY.md
+
 # Symbolication related
 app.*.symbols
 

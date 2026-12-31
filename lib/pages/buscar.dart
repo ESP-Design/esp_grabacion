@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import '../devices/device_records.dart';
+import '../flashing/flash_batch.dart' show parsePositive;
 
 class Buscar extends StatefulWidget {
-  const Buscar({super.key});
+  const Buscar({super.key, this.records = const SupabaseDeviceRecords()});
+
+  final DeviceRecords records;
 
   @override
   State<Buscar> createState() => _BuscarState();
@@ -12,7 +16,7 @@ class Buscar extends StatefulWidget {
 
 class _BuscarState extends State<Buscar> {
   String _selectedDate = DateFormat('dd/MM/yyyy').format(DateTime.now());
-  DateTime? _selectedDateFormatted;
+  DateTime _selectedDateFormatted = DateTime.now();
   final List<bool> _isSelected = [true, false];
 
   final _idController = TextEditingController();
@@ -21,7 +25,7 @@ class _BuscarState extends State<Buscar> {
 
   Timer? _idDebounce;
 
-  List<Map<String, dynamic>> _items = [];
+  List<DeviceRecord> _items = [];
   bool _isLoading = false;
 
   void _onIdChanged(String query) {
@@ -33,7 +37,7 @@ class _BuscarState extends State<Buscar> {
       if (!mounted) return;
       // Your code here runs after the user stops typing
       setState(() {
-      _idValid = (num.tryParse(query) != null);
+      _idValid = (parsePositive(query) != null);
       _nIdStartup = query.isNotEmpty;
       });
     });
@@ -60,23 +64,19 @@ class _BuscarState extends State<Buscar> {
     setState(() => _isLoading = true);
 
     try {
-      // Replace 'instruments' with your table name
-      final data;
+      final List<DeviceRecord> found;
       if(_isSelected[0]){
-        data = await Supabase.instance.client
-            .from('Seguimiento')
-            .select('Modelo, "Fecha de grabado", Versión')
-            .eq('id', int.tryParse(_idController.text)!);
+        final id = parsePositive(_idController.text);
+        final record = id == null ? null : await widget.records.find(id);
+        found = [?record];
       }
       else{
-        data = await Supabase.instance.client
-            .from('Seguimiento')
-            .select('id, Modelo, Versión')
-            .eq('"Fecha de grabado"', DateFormat('yyyy-MM-dd').format(_selectedDateFormatted!));
+        found = await widget.records.findByDate(_selectedDateFormatted);
       }
 
+      if(!mounted) return;
       setState(() {
-        _items = List<Map<String, dynamic>>.from(data);
+        _items = found;
       });
     } on PostgrestException catch (error) {
       if (mounted) {
@@ -243,16 +243,16 @@ class _BuscarState extends State<Buscar> {
                           children: [
                             // Value 1
                             Text(
-                              _isSelected[0] ? item['Modelo'] : item['id']?.toString()??'null',
+                              _isSelected[0] ? item.model : item.id.toString(),
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 4),
                             // Value 2
-                            Text(_isSelected[0] ? (item["Fecha de grabado"]?.toString() != null ? DateFormat('dd/MM/yyyy').format(DateTime.parse(item["Fecha de grabado"].toString()).toLocal()) : 'Sin fecha')  : item['Modelo']),
+                            Text(_isSelected[0] ? item.dateText : item.model),
                             const SizedBox(height: 4),
                             // Value 3
                             Text(
-                              item['Versión'] ?? 'Sin versión guardada',
+                              item.versionText,
                               style: TextStyle(color: Colors.grey[600], fontSize: 12),
                             ),
                           ],
