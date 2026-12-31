@@ -34,8 +34,6 @@ abstract interface class FlashOperator {
 }
 
 /// Graba y registra equipos de un modelo, de a uno.
-///
-/// Se graba primero y se registra después; el motivo está en docs/adr/0001.
 class FlashBatch {
   FlashBatch({
     required this.records,

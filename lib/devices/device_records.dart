@@ -48,7 +48,6 @@ class RecordNotUpdatedException implements Exception {
 
 /// Único lugar que conoce la tabla de equipos.
 abstract interface class DeviceRecords {
-  /// El ID más alto registrado más uno. No lo reserva: ver docs/adr/0001.
   Future<int> nextId();
 
   Future<DeviceRecord?> find(int id);
